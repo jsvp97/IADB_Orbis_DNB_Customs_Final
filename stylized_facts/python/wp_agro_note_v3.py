@@ -45,7 +45,7 @@ import wp_agro_croptype as C  # noqa: E402
 SCOPE = "agro"
 OUTD = W.WP_OUT / SCOPE / "v3"
 TEXD = W.ROOT / "docs" / "overleaf_projects" / "WP_paperagro" / "tables" / "v3"
-XLSX = W.ROOT / "docs" / "notes" / "WP_paperagro_v3_master_estimates.xlsx"
+XLSX = W.DOCS / "WP_paperagro_v3_master_estimates.xlsx"
 SRC = W.ROOT / "docs" / "notes" / "Note_v3_source.tex"
 NOTE = W.ROOT / "docs" / "overleaf_projects" / "WP_paperagro" / "Note_v3.tex"
 PICKLE = OUTD / "v3_regressions.pkl"

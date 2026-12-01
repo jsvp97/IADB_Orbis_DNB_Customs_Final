@@ -87,6 +87,23 @@ HS17 = _os.environ.get("WP_HS17", "").strip() == "1"
 if HS17:
     CUBE_PQ = WP_INT / "odpy_parent_cube_hs17.parquet"
 UNSD = RAW / "unsd"                                            # UNSD correspondence tables, downloaded 2026-11-03
+# HS 2007 base (2026-11-30, round v7 of the agro paper): WP_HS07=1 keeps the codes of the base in HS 2007 (they come
+# harmonized; the few later codes are taken BACKWARD to HS 2007, wp_agro_v7_hs07.py builds the map) instead of the
+# forward conversion to HS 2017. It overrides WP_HS17 (HS17 is set to False) and moves every intermediate file, output
+# and document of the agro scripts to their own folders (data/intermediate/wp_hs07, output/wp_<window>_hs07,
+# output/wp_<window>_hs07/docs) so the HS 2017 rounds v4 to v6 stay untouched. fdpy_base itself is read from wp/.
+HS07 = _os.environ.get("WP_HS07", "").strip() == "1"
+DOCS = ROOT / "docs" / "notes"                                 # where the agro builders write workbooks and figures
+if HS07:
+    HS17 = False
+    WP_INT = INT / "wp_hs07"
+    WP_OUT = Path(str(WP_OUT) + "_hs07")
+    CUBE_PQ = WP_INT / "odpy_parent_cube_hs07.parquet"
+    DOCS = WP_OUT / "docs"
+    for _d in (WP_INT, WP_OUT, DOCS):
+        ensure_dir(_d)
+UNSD7 = RAW / "external" / "v7_downloads" / "unsd"             # UNSD HS 2012 -> HS 2007 tables (2026-11-30)
+HS07_MAP = INT / "wp_hs07" / "hs07_map.parquet"               # (origin, year, reported code) -> HS 2007 code
 
 
 def outdirs(scope: str) -> tuple[Path, Path, Path]:
@@ -554,11 +571,31 @@ def to_hs2017(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def to_hs2007(df: pd.DataFrame) -> pd.DataFrame:
+    """Round v7 (2026-11-30): every code in HS 2007. The map of wp_agro_v7_hs07.py says, by origin, year and reported
+    code, which HS 2007 code it takes (later codes taken backward with the UNSD conversion tables; HS 2007 codes kept).
+    Codes not in the map are kept. The reported code is kept in hs_reported."""
+    assert HS07_MAP.exists(), "run wp_agro_v7_hs07.py first"
+    m = pd.read_parquet(HS07_MAP)
+    m = m[m["code"] != m["hs07"]]
+    df = df.copy()
+    df["hs_reported"] = df["hs07_6d"]
+    if len(m):
+        y = pd.to_numeric(df["year"], errors="coerce").astype(int)
+        key = df["country_orig"].astype(str) + "|" + y.astype(str) + "|" + df["hs07_6d"].astype(str)
+        look = dict(zip(m["country_orig"] + "|" + m["year"].astype(str) + "|" + m["code"], m["hs07"]))
+        new = key.map(look)
+        df["hs07_6d"] = new.where(new.notna(), df["hs07_6d"]).astype(df["hs07_6d"].dtype)
+    return df
+
+
 def load_fdpy() -> pd.DataFrame:
     """Firm x origin x dest x HS6 x year rows from src/15's cache (parquet copy made on first use). Shifted codes
     (fix_shifted_codes) are corrected at load, and with WP_HS17=1 every code becomes HS 2017 (to_hs2017)."""
     if FDPY_PQ.exists():
         d = fix_shifted_codes(pd.read_parquet(FDPY_PQ))
+        if HS07:
+            return _in_window(to_hs2007(d))
         return _in_window(to_hs2017(d) if HS17 else d)
     assert YEAR_WINDOW is None, "build the full fdpy parquet cache before using WP_YEARS"
     import pyreadstat

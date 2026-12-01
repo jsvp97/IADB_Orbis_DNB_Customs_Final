@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wp_common as W  # noqa: E402
 import wp_agro_paper as A  # noqa: E402
 
-assert W.HS17 and W.YEAR_WINDOW == (2012, 2018), "run with WP_YEARS=2012-2018 (WP_HS17=1 is set by default)"
+assert (W.HS17 or W.HS07) and W.YEAR_WINDOW == (2012, 2018), "run with WP_YEARS=2012-2018 (WP_HS17=1 is set by default)"
 V4 = W.WP_INT / "v4"
 V4.mkdir(parents=True, exist_ok=True)
 CLS_AGRO = W.WP_INT / "hs6_agro_classification.parquet"
@@ -69,6 +69,9 @@ def rauch_hs17() -> pd.DataFrame:
     x = pd.read_excel(W.UNSD / "HS2017toHS2007ConversionAndCorrelationTables.xlsx", sheet_name=None, dtype=str)
     conv = x[[s for s in x if s.startswith("Conversion")][0]]
     conv.columns = ["hs", "hs07"]
+    if W.HS07:                         # round v7: the products are HS 2007 codes, the source is in HS 2007: used directly
+        h = sorted(set(conv["hs07"].dropna()))
+        conv = pd.DataFrame({"hs": h, "hs07": h})
     pc = pd.read_stata(W.F_PRODCHAR, columns=["hs07_6d", "con_34", "lib_org_exch", "lib_ref_price", "lib_diff"])
     pc["hs07"] = pc["hs07_6d"].astype(str).str.zfill(6)
     pc["rauch_con"] = pc["con_34"].map(RAUCH)
@@ -79,9 +82,10 @@ def rauch_hs17() -> pd.DataFrame:
 
 
 def bec_hs17() -> pd.DataFrame:
-    u = pd.read_excel(W.F_BEC, dtype=str, usecols=["HS17", "BEC4"]).dropna()
-    m = u.groupby(["HS17", "BEC4"]).size().reset_index(name="n").sort_values(["HS17", "n"], ascending=[True, False]).drop_duplicates("HS17")
-    m = m.rename(columns={"HS17": "hs", "BEC4": "bec4"})[["hs", "bec4"]]
+    hc = "HS07" if W.HS07 else "HS17"     # round v7: the HS 2007 column of the UNSD table
+    u = pd.read_excel(W.F_BEC, dtype=str, usecols=[hc, "BEC4"]).dropna()
+    m = u.groupby([hc, "BEC4"]).size().reset_index(name="n").sort_values([hc, "n"], ascending=[True, False]).drop_duplicates(hc)
+    m = m.rename(columns={hc: "hs", "BEC4": "bec4"})[["hs", "bec4"]]
     m["bec_enduse"] = m["bec4"].map(W.BEC4_ENDUSE)
     return m
 

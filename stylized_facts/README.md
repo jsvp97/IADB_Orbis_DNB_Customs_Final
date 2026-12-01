@@ -175,6 +175,13 @@ stata/wp_agro_v6_event.do           2026-11-27 aligned stacked event studies: bl
 python/wp_agro_v6_est.py            2026-11-27 regressions V6-05 to V6-09 (two-way clusters, permutation p) and P2 of the bridge.
 python/wp_agro_v6_workbook.py       2026-11-27 docs/notes/WP_paperagro_v6_master_estimates.xlsx (v5 workbook + corrections + 10.1-12.7)
 python/wp_agro_delivery.py           2026-11-28 builds docs/notes/entrega_v6_2026-11-28/ (LEEME, workbook, record, figures, code of v4-v6 in run order) and its zip.
+python/wp_agro_v7_hs07.py            2026-11-30 round v7: check of the HS revision by origin and year and the map to HS 2007 (V7-00 A).
+python/wp_agro_v7_classes.py         2026-11-30 classifications in HS 2007, one row per code (V7-00 B); to_hs07() rule.
+python/wp_agro_v7_events.py          2026-11-30 R+(g), NEWL_h, NEWL_inc/newp, destination groups, ring, NEWL parts, second/last MNE stacks, R0 panel.
+stata/wp_agro_v7_event.do            2026-11-30 event studies of v7 (A: rpmain rpcohort rpchk rpplc newlh het7 hetplc7 ring decomp second last; B: dmain dfe dgrp dE rpplc rpcohort het7 hetplc7 var). Optional third argument lt | pt (2026-12-01): cell x stack linear trend over the full window or fitted on untreated years and subtracted; writes ev7_<level>_<block>_<trend>.dta.
+python/wp_agro_v7_est.py             2026-11-30 regressions of v7: c4 race4 loc4 cap ladder dest tier2 basecmp infer.
+python/wp_agro_v7_workbook.py        2026-12-01 docs/notes/WP_paperagro_v7_master_estimates.xlsx (v5+v6 builders on HS 2007 + v7 sheets) and docs/notes/figures_v7/.
+                                     All v4-v7 scripts run on the HS 2007 base with WP_HS07=1 (wp_common switch; V7-01 corrections only in that mode).
                                     and docs/notes/figures_v6. Record: docs/notes/RESULTS_v6_2026-11-27.md.
 python/wp_agro_refresh_overleaf.py  re-copies every exhibit the hand-edited WP_paperagro/main.tex uses from a wp output
                                      folder (default output/wp_2012_2018/agro), relabelled; never touches main.tex.

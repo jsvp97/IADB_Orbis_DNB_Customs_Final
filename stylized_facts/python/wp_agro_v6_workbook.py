@@ -31,8 +31,8 @@ import wp_agro_v6_answers as ANS  # noqa: E402
 OUT6 = W.WP_OUT / "agro" / "v6"
 OUT5 = W.WP_OUT / "agro" / "v5"
 V6 = W.WP_INT / "v6"
-FIG6 = W.ROOT / "docs" / "notes" / "figures_v6"
-XLSX6 = W.ROOT / "docs" / "notes" / "WP_paperagro_v6_master_estimates.xlsx"
+FIG6 = W.DOCS / "figures_v6"
+XLSX6 = W.DOCS / "WP_paperagro_v6_master_estimates.xlsx"
 
 OUTN = dict(L.OUT)
 OUTN.update({"XL_ppml": ("Exports of local firms, levels (PPML)", "Change in exports of local firms (log points)"),
@@ -730,7 +730,7 @@ def main() -> None:
     state = {"evs": evs, "v5A": v5A, "v5B": v5B, "v5Bstk": v5Bstk}
     figdata, index = [], []
     figures(evs, e5, desc("race").get("leave_one_out"), figdata, index)
-    B.FIG = W.ROOT / "docs" / "notes" / "figures_v5"
+    B.FIG = W.DOCS / "figures_v5"
     # the bridge verdict is needed by the primary table: computed inside the hook, so the table is built after a first pass
     hook = build_hook(state)
     btB = bridge_table("B", evs["B_bridge"], evs["B_main"], regs("bridge"), v5Bstk)

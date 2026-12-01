@@ -21,9 +21,15 @@ set more off
 set matsize 5000
 args level block
 global ROOT "C:\Sebas BID\Orbis_DNB_Customs_Final"
-global V6   "$ROOT\data\intermediate\wp\v6"
-global OUT  "$ROOT\output\wp_2012_2018\agro\v6"
+* round v7: with the environment variable WP_HS07=1 the HS 2007 folders are used (2026-11-30)
+local hs07 : env WP_HS07
+global WPI = cond("`hs07'" == "1", "wp_hs07", "wp")
+global WPO = cond("`hs07'" == "1", "wp_2012_2018_hs07", "wp_2012_2018")
+global V6   "$ROOT\data\intermediate/$WPI/v6"
+global OUT  "$ROOT\output/$WPO/agro\v6"
 cap mkdir "$OUT"
+* V7-01 corrections apply only on the HS 2007 base (round v7); the HS 2017 run of v6 is unchanged
+global HS07 = ("$WPI" == "wp_hs07")
 global EVV "ev_m4 ev_m3 ev_m2 ev_p0 ev_p1 ev_p2 ev_p3 ev_p4"
 
 * ---------------------------------------------------------------------------------------------------------------------
@@ -76,7 +82,9 @@ program define avgpost
         }
     }
     local pre ""
-    foreach t in ev_m3 ev_m2 {
+    local pret "ev_m3 ev_m2"
+    if $HS07 & "$Y" == "anyXL" local pret "ev_m3"
+    foreach t of local pret {
         if strpos(" `have' ", " `t' ") local pre "`pre' `t'"
     }
     if "`pre'" != "" {
@@ -103,6 +111,16 @@ program define es
     * first stage: N and D are zero before entry in both groups (at risk), so only the post terms are estimated
     local evs "$EVV"
     if inlist("`y'", "N", "D") local evs "ev_p0 ev_p1 ev_p2 ev_p3 ev_p4"
+    if $HS07 {
+        * round v7: terms whose outcome has no variance among the treated (anyXL at k = -2 under R(g)) make the cluster covariance
+        * singular and reghdfe then reports no standard errors at all: they are left out (as in wp_agro_v7_event.do)
+        local evs2 ""
+        foreach t of local evs {
+            qui sum `y' if `t' == 1 & $IFC
+            if r(N) > 0 & (r(sd) > 0 | inlist("`y'", "N", "D")) local evs2 "`evs2' `t'"
+        }
+        local evs "`evs2'"
+    }
     if "`est'" == "ols" capture reghdfe `y' `evs' if $IFC, absorb(`A') vce(cluster `clus')
     if "`est'" == "ppml" capture ppmlhdfe `y' `evs' if $IFC, absorb(`A') vce(cluster `clus')
     if _rc {
@@ -262,6 +280,7 @@ if "`block'" == "cohort" {
                 qui sum `y' if `t'_`g' == 1 & $IFC
                 * terms whose outcome is constant by construction (anyXL two years before entry) make the covariance singular
                 if r(N) > 0 & r(sd) > 0 & r(sd) < . local X "`X' `t'_`g'"
+                else if $HS07 & inlist("`y'", "N", "D") & r(N) > 0 local X "`X' `t'_`g'"
             }
         }
         capture reghdfe `y' `X' if $IFC, absorb($ABS) vce(cluster $CL)
@@ -345,7 +364,12 @@ if "`block'" == "chk" & "`level'" == "A" {
             global VAR "PPML"
             es `y' ppml "$ABS" "cell"
             global VAR "fixed window (NEWL_fw)"
+            if $HS07 {
+                global VAR "fixed window (NEWL_fw), without the 2014 cohort"
+                global IFC "inR == 1 & stack != 2014"
+            }
             es NEWL_fw ols "$ABS" "cell"
+            global IFC "inR == 1"
             global Y "NEWL"
             global VAR "without the top 1 percent of cells by local exporters in g - 1"
             global IFC "inR == 1 & nl_pre <= `p99'"
@@ -382,6 +406,26 @@ if "`block'" == "chk" & "`level'" == "A" {
 * =====================================================================================================================
 if "`block'" == "fe" & "`level'" == "B" {
     global IFC "inR == 1"
+    if $HS07 {
+        foreach f in EV6 EV7 {
+            global VAR "panel B, `f'"
+            global FEC "`f'"
+            global Y "support"
+            local gv = cond("`f'" == "EV6", "opys", "dpys")
+            cap drop idc
+            bys `gv': egen idc = max(treat == 0 & inR == 1)
+            if "`f'" == "EV7" {
+                cap drop idc2
+                bys opys: egen idc2 = max(treat == 0 & inR == 1)
+                qui replace idc = idc * idc2
+            }
+            qui distinct cell if treat == 1 & inR == 1
+            local nt = r(ndistinct)
+            qui distinct cell if treat == 1 & inR == 1 & idc == 1
+            putrow identifying_cells . . . . `r(ndistinct)' `nt'
+        }
+        global Y ""
+    }
     foreach f in EV6 EV7 {
         global VAR "panel B, `f'"
         global FEC "`f'"
@@ -441,6 +485,7 @@ if "`block'" == "het" | "`block'" == "hetplc" {
                     qui gen byte `t'_g`g' = `t' * (gcut == `g')
                     qui sum `y' if `t'_g`g' == 1 & $IFC
                     if r(N) > 0 & r(sd) > 0 & r(sd) < . local X "`X' `t'_g`g'"
+                    else if $HS07 & inlist("`y'", "N", "D") & r(N) > 0 local X "`X' `t'_g`g'"
                 }
             }
             foreach clus in "$CL" "hs4n" {
@@ -462,6 +507,10 @@ if "`block'" == "het" | "`block'" == "hetplc" {
                     global GRP "`lab'"
                     qui distinct cell if e(sample) & treat == 1 & gcut == `g'
                     local ntg = r(ndistinct)
+                    if $HS07 {
+                        qui sum `y' if $IFC & treat == 1 & gcut == `g' & k == -1
+                        if r(N) > 0 putrow base_mean_treated `r(mean)' . . `r(N)' `ntg' .
+                    }
                     local s ""
                     local n 0
                     foreach t of global EVV {
@@ -568,10 +617,13 @@ if "`block'" == "bridge" {
             }
         }
         * the same columns interacted with high_PCI6
-        foreach P in P0 P2b P3 {
+        local Plist "P0 P2b P3"
+        if $HS07 local Plist "P0 P1 P2b P3"
+        foreach P in `Plist' {
             global VAR "`P' x high_PCI6"
             local reg = cond("`P'" == "P3", "Post", "D")
             local cond = cond("`P'" == "P0", "1", "insample == 1")
+            if "`P'" == "P1" local cond "atrisk == 1"
             cap drop rH rL
             qui gen rH = `reg' * (high_PCI6 == "High")
             qui gen rL = `reg' * (high_PCI6 == "Low")
@@ -648,8 +700,22 @@ if "`block'" == "bridge" {
     global EST "ols"
     foreach y in lnX lnXL lnNL anyXL NEWL {
         global Y "`y'"
+        global VAR "P4"
         capture reghdfe `y' PT, absorb(`AS') vce(cluster `CLS')
         if _rc == 0 putrow PostxTreat `=_b[PT]' `=_se[PT]' (2*normal(-abs(_b[PT]/_se[PT]))) `e(N)' . .
+        if $HS07 {
+            global VAR "P4 x high_PCI6"
+            cap drop pH pL
+            qui gen pH = PT * (high_PCI6 == "High")
+            qui gen pL = PT * (high_PCI6 == "Low")
+            capture reghdfe `y' pH pL if inlist(high_PCI6, "High", "Low"), absorb(`AS') vce(cluster `CLS')
+            if _rc == 0 {
+                putrow PT_High `=_b[pH]' `=_se[pH]' (2*normal(-abs(_b[pH]/_se[pH]))) `e(N)' . .
+                putrow PT_Low `=_b[pL]' `=_se[pL]' (2*normal(-abs(_b[pL]/_se[pL]))) `e(N)' . .
+                capture test pH = pL
+                if _rc == 0 putrow p_equal . . `r(p)' `e(N)' . .
+            }
+        }
     }
 }
 

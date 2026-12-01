@@ -26,8 +26,12 @@ args part
 if "`part'" == "" local part "A B"
 
 global ROOT "C:\Sebas BID\Orbis_DNB_Customs_Final"
-global V4   "$ROOT\data\intermediate\wp\v4"
-global OUT  "$ROOT\output\wp_2012_2018\agro\v4"
+* round v7: with the environment variable WP_HS07=1 the HS 2007 folders are used (2026-11-30)
+local hs07 : env WP_HS07
+global WPI = cond("`hs07'" == "1", "wp_hs07", "wp")
+global WPO = cond("`hs07'" == "1", "wp_2012_2018_hs07", "wp_2012_2018")
+global V4   "$ROOT\data\intermediate/$WPI/v4"
+global OUT  "$ROOT\output/$WPO/agro\v4"
 cap mkdir "$OUT"
 
 global OUTCOMES "lnXL anyXL NL lnNL lnX N"

@@ -44,6 +44,10 @@ def pci() -> pd.DataFrame:
     a = pd.read_csv(DL / "atlas" / "f_13685116.csv", dtype={"product_hs92_code": str})
     a = a[a["year"].between(2012, 2018)].groupby("product_hs92_code")["pci"].mean().rename("PCI_p").reset_index()
     a = a.rename(columns={"product_hs92_code": "hs92_4"})
+    if W.HS07:   # round v7 (PCI4A): each HS 2007 product takes the Atlas PCI of its heading (first four digits of the code)
+        h = pd.read_parquet(W.WP_INT / "hs6_agro_classification.parquet", columns=["hs"])["hs"]
+        conv = pd.DataFrame({"hs": h, "hs92": h, "hs92_4": h.str[:4]})
+        return conv.merge(a, on="hs92_4", how="left")[["hs", "hs92", "PCI_p"]]
     x = pd.read_excel(W.UNSD / "HS2017toHS1992ConversionAndCorrelationTables.xlsx", sheet_name=None, dtype=str)
     conv = x[[s for s in x if s.startswith("Conversion")][0]].iloc[:, :2]
     conv.columns = ["hs", "hs92"]
@@ -61,7 +65,8 @@ def rauch_full() -> pd.DataFrame:
     to several SITC codes, the modal class over its correlation rows wins (no trade weights exist at that level); ties go to
     the more differentiated class."""
     r = pd.read_csv(DL / "rauch" / "Rauch_classification_revised.csv", dtype=str)
-    u = pd.read_excel(W.F_BEC, dtype=str, usecols=["HS17", "SITC2"]).dropna()
+    hc = "HS07" if W.HS07 else "HS17"     # round v7: the HS 2007 column of the UNSD table
+    u = pd.read_excel(W.F_BEC, dtype=str, usecols=[hc, "SITC2"]).dropna().rename(columns={hc: "HS17"})
     u["sitc4"] = u["SITC2"].str[:4]
     m = u.merge(r, on="sitc4", how="left")
     rank = {"w": 0, "r": 1, "n": 2}

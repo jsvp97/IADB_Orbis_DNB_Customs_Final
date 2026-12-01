@@ -42,9 +42,9 @@ import wp_common as W  # noqa: E402
 import wp_agro_capital as K  # noqa: E402
 import wp_agro_croptype as C  # noqa: E402
 
-assert W.HS17, "run with WP_HS17=1"
+assert W.HS17 or W.HS07, "run with WP_HS17=1 (or WP_HS07=1, round v7)"
 OUT = W.WP_INT / "hs6_agro_classification.parquet"
-XLSX = W.ROOT / "docs" / "notes" / "WP_paperagro_product_classification.xlsx"
+XLSX = W.DOCS / "WP_paperagro_product_classification.xlsx"
 NAICS_SOURCE = os.environ.get("WP_NAICS", "unsd").strip().lower()
 OPTS = {"unsd": "UNSD tables", "census": "Census concordance"}
 

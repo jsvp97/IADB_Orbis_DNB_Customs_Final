@@ -33,7 +33,7 @@ import wp_common as W  # noqa: E402
 
 OUT = W.WP_OUT / "agro" / "v4"
 V4 = W.WP_INT / "v4"
-XLSX = W.ROOT / "docs" / "notes" / "WP_paperagro_v4_master_estimates.xlsx"
+XLSX = W.DOCS / "WP_paperagro_v4_master_estimates.xlsx"
 RED = "C00000"
 FE_TXT = {"FE1": "origin + destination + product + year", "FE2": "origin x year + destination x year + product",
           "FE3": "origin x destination x product + year", "FE4": "origin x destination x product + origin x destination x year",

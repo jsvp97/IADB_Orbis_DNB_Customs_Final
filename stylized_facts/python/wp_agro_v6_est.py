@@ -78,6 +78,7 @@ def fit(d, dep, regs, fe, sheet, panel, col, request, role, cl="CL2", tests=(), 
         except Exception as e:  # noqa: BLE001
             rec["alt"][a] = {"error": str(e)[:80]}
     rec.update(n=int(m._N), r2=float(getattr(m, "_r2", np.nan)), r2w=float(getattr(m, "_r2_within", np.nan)))
+    rec["singletons"] = int(len(dd) - m._N)      # round v7 (V7-01 point 12): observations dropped as singletons
     REGS.append(rec)
     print(f"   {sheet:5s} {panel[:48]:48s} {str(col):>6s} N={rec['n']:>7,} " + " ".join(f"{v}:{c[0]:+.3f}({c[2]:.3f})" for v, c in list(rec["cells"].items())[:3])
           + f" [{time.time() - t0:.0f}s]")
@@ -180,8 +181,15 @@ def step_pci(od):
             fit(c, dep, [v for _, v in g], fe, "11.1", f"E. v5 with CL2: {DEPS[dep]} on ln N x type of production", fe, req, "robustness",
                 tests=[("Field crops = Horticultural and plantation crops", gv.get("Field crops"), gv.get("Horticultural and plantation crops"))])
         del c, d; gc.collect()
-    # F. margin of the MNEs
-    for dep in ("lnXM", "lnXMpN"):
+    # F. margin of the MNEs. Round v7 (V7-01 point 10): (i) ln (XM / N) on ln N alone; (ii) ln XM on ln N and ln N x PCI4A_z
+    if W.HS07:
+        d = od[(od["N"] >= 1) & od["lnXMpN"].notna()].copy()
+        for fe in ("FE4", "FE6"):
+            fit(d, "lnXMpN", ["lnN"], fe, "11.1", "F. Margin of the MNEs (i): ln (XM / N) on ln N", fe, req, "exploratory")
+        d = od[(od["N"] >= 1) & od["lnXM"].notna() & od["PCI4A_z"].notna()].copy(); d["RxPCI4A"] = d["lnN"] * d["PCI4A_z"]
+        for fe in ("FE4", "FE6"):
+            fit(d, "lnXM", ["lnN", "RxPCI4A"], fe, "11.1", "F. Margin of the MNEs (ii): ln XM on ln N and ln N x PCI4A_z", fe, req, "exploratory")
+    for dep in (() if W.HS07 else ("lnXM", "lnXMpN")):
         d = od[(od["N"] >= 1) & od[dep].notna() & od["PCI6_z"].notna()].copy(); d["RxPCI6"] = d["lnN"] * d["PCI6_z"]
         for fe in ("FE4", "FE6"):
             fit(d, dep, ["lnN", "RxPCI6"], fe, "11.1", f"F. Margin of the MNEs: {'ln XM' if dep == 'lnXM' else 'ln (XM / N)'} on ln N and ln N x PCI6_z", fe, req, "exploratory")

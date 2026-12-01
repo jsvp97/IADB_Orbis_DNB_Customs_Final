@@ -37,7 +37,7 @@ import wp_agro_v5_labels as L  # noqa: E402
 
 OUT5 = W.WP_OUT / "agro" / "v5"
 V5 = W.WP_INT / "v5"
-XLSX = W.ROOT / "docs" / "notes" / "WP_paperagro_v5_master_estimates.xlsx"
+XLSX = W.DOCS / "WP_paperagro_v5_master_estimates.xlsx"
 FIGCACHE = W.WP_OUT / "agro" / "v5" / "v5_figure_tables.pkl"   # figure index and figure data of the last run with figures
 # hooks used by wp_agro_v6_workbook.py (round v6): extra sheets, primary-set table, extra rows and columns of All estimates
 HOOK_SHEETS = None      # callable(new, put_df, put_rows, text_sheet) -> list of dicts for All estimates
@@ -47,8 +47,11 @@ FIG_EXTRA = None        # (figure data capital, figure data events, figure index
 READ_TITLE = "Multinationals and agricultural exports: all estimates, November 2026"
 READ_EXTRA: list = []   # extra (label, text) rows of Read me
 MAIN_TITLE = "Main results, in eight points (the numbers are in the sheets listed on the right)"
-FIG = W.ROOT / "docs" / "notes" / "figures_v5"
-OLD_FIG = [W.ROOT / "docs" / "notes" / "figures_E9", W.ROOT / "docs" / "notes" / "figures_E11"]
+CLASSES = None          # round v7: path of the classification table shown in Product classifications (default classes_v5)
+CLASSES_DESC: list = [] # round v7: extra (columns, meaning) rows of that sheet
+CLASSES_TITLE = "Product classifications: one row per HS 2017 agricultural product"
+FIG = W.DOCS / "figures_v5"
+OLD_FIG = [W.DOCS / "figures_E9", W.DOCS / "figures_E11"]
 TEX4 = W.ROOT / "docs" / "overleaf_projects" / "WP_paperagro" / "tables" / "v4"
 
 # fixed effects in words in the header row of every regression sheet
@@ -255,10 +258,12 @@ def load_events() -> pd.DataFrame:
     # correction V6-02 point 1 (2026-11-27): the OLS, PPML and stacked averages of event times 0 to 4 divided by five even when
     # fewer post coefficients exist (rows by cohort and placebo). The average of the coefficients that exist is the stored value
     # times 5 / k, and so is its standard error; the p value does not change.
-    post = e[e["est"].isin(["twfe", "ppml", "stk"]) & e["term"].isin(["Tp0", "Tp1", "Tp2", "Tp3", "Tp4"]) & np.isfinite(e["b"]) & (e["se"] > 1e-9)]
+    # round v7 (V7-01 point 12): the Sun and Abraham average also divides by the coefficients that exist (HS 2007 base only)
+    ests = ["twfe", "ppml", "stk"] + (["sa"] if W.HS07 else [])
+    post = e[e["est"].isin(ests) & e["term"].isin(["Tp0", "Tp1", "Tp2", "Tp3", "Tp4"]) & np.isfinite(e["b"]) & (e["se"] > 1e-9)]
     kk = post.groupby(k).size().rename("kpost")
     e = e.merge(kk, left_on=k, right_index=True, how="left")
-    fix = e["est"].isin(["twfe", "ppml", "stk"]) & (e["term"] == "Post_avg") & (e["kpost"] < 5) & (e["kpost"] > 0)
+    fix = e["est"].isin(ests) & (e["term"] == "Post_avg") & (e["kpost"] < 5) & (e["kpost"] > 0)
     e.loc[fix, "b"] = e.loc[fix, "b"] * 5 / e.loc[fix, "kpost"]
     e.loc[fix, "se"] = e.loc[fix, "se"] * 5 / e.loc[fix, "kpost"]
     e = e.drop(columns="kpost")
@@ -1180,8 +1185,8 @@ def main() -> None:
     for j, w in enumerate((26, 50, 40, 22, 30, 50, 12, 12, 10, 6, 12, 10, 10, 10, 50, 22, 40, 22)):
         ws.column_dimensions[get_column_letter(j + 1)].width = w
     # ---- classifications and notes
-    cls = pd.read_parquet(V5 / "classes_v5.parquet")
-    coldesc = pd.DataFrame([
+    cls = pd.read_parquet(CLASSES or (V5 / "classes_v5.parquet"))
+    coldesc = pd.DataFrame(CLASSES_DESC + [
         ("hs, description, hs2, hs4", "HS 2017 product code, description, chapter and heading"), ("type, stage", "Type of production and stage"),
         ("kl, lnkl, kl_source", "Capital per worker (US$ thousand) of the farm type or industry, its log, and the source"),
         ("src_id, src_label", "Farm type or industry group (sheet 2.3)"), ("high_mean, high_median", "High capital intensity in the v4 draft (stage ratio, median)"),
@@ -1193,7 +1198,7 @@ def main() -> None:
         ("rauch_full_con, rauch_full_lib, sitc2_codes", "Rauch class used now (conservative, liberal) and the SITC codes behind it"),
         ("v_1218, v_2018", "Exports 2012 to 2018 and 2018 (US$ thousand)")], columns=["Columns", "Meaning"])
     put_df(new(NAME["Classifications"], "Every agricultural product with all its classifications", ""),
-           "Product classifications: one row per HS 2017 agricultural product", [("What each column means", coldesc), ("Products", cls)])
+           CLASSES_TITLE, [("What each column means", coldesc), ("Products", cls)])
     text_sheet(new(NAME["Notes"], "Data sources and details of the estimations", ""), "Technical notes", NOTES, widths=(36, 140))
     # ---- read me
     ws = ws_read
